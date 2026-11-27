@@ -1,8 +1,8 @@
 {
   "domain": "project_zero_three",
   "name": "7-11 Fuel Price Tacker",
-  "documentation": "https://github.com/atymic/project_three_zero_ha",
+  "documentation": "https://github.com/nickneos/project_three_zero_ha",
   "requirements": [],
-  "codeowners": ["@atymic"],
-  "version": "1.0.1"
+  "codeowners": ["@nickneos"],
+  "version": "1.0.2"
 }

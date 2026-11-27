@@ -18,10 +18,12 @@ ATTR_LATITUDE = "latitude"
 ATTR_LONGITUDE = "longitude"
 
 
-CONF_UPDATE_FREQUENCY = 'update_frequency'
-CONF_UPDATE_FREQUENCY_DEFAULT = 5
+DEFAULT_UPDATE_FREQUENCY = 5
+DEFAULT_STATE = 'all'
 
+CONF_UPDATE_FREQUENCY = 'update_frequency'
 CONF_FUEL_TYPES = "fuel_types"
+CONF_REGIONS = "regions"
 CONF_ALLOWED_FUEL_TYPES = [
     "E10",
     "U91",
@@ -30,16 +32,31 @@ CONF_ALLOWED_FUEL_TYPES = [
     "Diesel",
     "LPG",
 ]
-CONF_DEFAULT_FUEL_TYPES = ["E10", "U91", "U95", "U98"]
+CONF_ALLOWED_REGIONS = [
+    "All",    
+    "VIC",
+    "NSW",
+    "QLD",
+    "WA",
+    "All-2",
+    "VIC-2", 
+    "NSW-2",
+    "QLD-2",
+    "WA-2",
+    "All-3",
+    "VIC-3",
+    "NSW-3",
+    "QLD-3",
+    "WA-3",
+]
 
 ATTRIBUTION = "Data provided by Project Zero Three"
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {
-        vol.Optional(CONF_UPDATE_FREQUENCY, default=CONF_UPDATE_FREQUENCY_DEFAULT): cv.positive_int,
-        vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(
-            cv.ensure_list, [vol.In(CONF_ALLOWED_FUEL_TYPES)]
-        ),
+        vol.Optional(CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY): cv.positive_int,
+        vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(cv.ensure_list, [vol.In(CONF_ALLOWED_FUEL_TYPES)]),
+        vol.Optional(CONF_REGIONS, default=CONF_ALLOWED_REGIONS): vol.All(cv.ensure_list, [vol.In(CONF_ALLOWED_REGIONS)]),
     }
 )
 
@@ -106,14 +123,18 @@ class FuelPriceData:
         """Return the list of regions."""
         if self._data is None:
             return []
-        return [region['region'] for region in self._data]
+        allowed_regions = {region.lower() for region in CONF_REGIONS}
+        return [r['region'] for r in self._data if r['region'].lower() in allowed_regions]
+
 
     def get_available_fuel_types(self, region_name):
         """Return the available fuel types for a given region."""
         region_data = next((r for r in self._data if r['region'] == region_name), None)
         if not region_data:
             return []
-        return [price['type'] for price in region_data['prices']]
+        allowed_types = {fuel.lower() for fuel in CONF_ALLOWED_FUEL_TYPES}
+        return [price['type'] for price in region_data['prices'] if price['type'].lower() in allowed_types]
+
 
     def for_fuel_type(self, fuel_type: str, region_name: str):
         """Return the price of the given fuel type in a specific region."""
