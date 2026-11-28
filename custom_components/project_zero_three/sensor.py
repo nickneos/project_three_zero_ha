@@ -1,4 +1,5 @@
 """Sensor platform to display the current fuel prices at a NSW fuel station."""
+
 import datetime
 import logging
 from typing import Optional
@@ -19,9 +20,8 @@ ATTR_LONGITUDE = "longitude"
 
 
 DEFAULT_UPDATE_FREQUENCY = 5
-DEFAULT_STATE = 'all'
 
-CONF_UPDATE_FREQUENCY = 'update_frequency'
+CONF_UPDATE_FREQUENCY = "update_frequency"
 CONF_FUEL_TYPES = "fuel_types"
 CONF_REGIONS = "regions"
 CONF_ALLOWED_FUEL_TYPES = [
@@ -33,13 +33,13 @@ CONF_ALLOWED_FUEL_TYPES = [
     "LPG",
 ]
 CONF_ALLOWED_REGIONS = [
-    "All",    
+    "All",
     "VIC",
     "NSW",
     "QLD",
     "WA",
     "All-2",
-    "VIC-2", 
+    "VIC-2",
     "NSW-2",
     "QLD-2",
     "WA-2",
@@ -55,8 +55,12 @@ ATTRIBUTION = "Data provided by Project Zero Three"
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {
         vol.Optional(CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY): cv.positive_int,
-        vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(cv.ensure_list, [vol.In(CONF_ALLOWED_FUEL_TYPES)]),
-        vol.Optional(CONF_REGIONS, default=CONF_ALLOWED_REGIONS): vol.All(cv.ensure_list, [vol.In(CONF_ALLOWED_REGIONS)]),
+        vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(
+            cv.ensure_list, [vol.In(CONF_ALLOWED_FUEL_TYPES)]
+        ),
+        vol.Optional(CONF_REGIONS, default=CONF_ALLOWED_REGIONS): vol.All(
+            cv.ensure_list, [vol.In(CONF_ALLOWED_REGIONS)]
+        ),
     }
 )
 
@@ -72,6 +76,7 @@ def setup_platform(hass, config, add_entities, discovery_info=None):
 
     update_frequency = config[CONF_UPDATE_FREQUENCY]
     fuel_types = config[CONF_FUEL_TYPES]
+    regions = config[CONF_REGIONS]
 
     data = FuelPriceData()
     data.update()
@@ -80,7 +85,7 @@ def setup_platform(hass, config, add_entities, discovery_info=None):
         message = "Error: {}. Check the logs for additional information.".format(
             data.error
         )
-        
+
         hass.components.persistent_notification.create(
             message, title=NOTIFICATION_TITLE, notification_id=NOTIFICATION_ID
         )
@@ -88,15 +93,19 @@ def setup_platform(hass, config, add_entities, discovery_info=None):
 
     entities = []
     for region in data.get_regions():
+        if region not in regions:
+            continue
+
         available_fuel_types = data.get_available_fuel_types(region)
-        
+
         entities.extend(
             StationPriceSensor(data, fuel_type, region)
             for fuel_type in fuel_types
             if fuel_type in available_fuel_types
         )
-    
+
     add_entities(entities)
+
 
 class FuelPriceData:
     """An object to store and fetch the latest data for multiple regions."""
@@ -112,29 +121,25 @@ class FuelPriceData:
         try:
             res = requests.get(
                 "https://projectzerothree.info/api.php?format=json",
-                headers={'User-Agent': 'Mozilla/5.0'}
+                headers={"User-Agent": "Mozilla/5.0"},
             )
-            self._data = res.json()['regions']
+            self._data = res.json()["regions"]
         except requests.RequestException as exc:
             self.error = str(exc)
             _LOGGER.error("Failed to fetch project zero three price data. %s", exc)
-    
+
     def get_regions(self):
         """Return the list of regions."""
         if self._data is None:
             return []
-        allowed_regions = {region.lower() for region in CONF_REGIONS}
-        return [r['region'] for r in self._data if r['region'].lower() in allowed_regions]
-
+        return [region["region"] for region in self._data]
 
     def get_available_fuel_types(self, region_name):
         """Return the available fuel types for a given region."""
-        region_data = next((r for r in self._data if r['region'] == region_name), None)
+        region_data = next((r for r in self._data if r["region"] == region_name), None)
         if not region_data:
             return []
-        allowed_types = {fuel.lower() for fuel in CONF_ALLOWED_FUEL_TYPES}
-        return [price['type'] for price in region_data['prices'] if price['type'].lower() in allowed_types]
-
+        return [price["type"] for price in region_data["prices"]]
 
     def for_fuel_type(self, fuel_type: str, region_name: str):
         """Return the price of the given fuel type in a specific region."""
@@ -176,7 +181,7 @@ class StationPriceSensor(Entity):
     def state(self) -> Optional[float]:
         """Return the state of the sensor."""
         data = self.get_price_data()
-        return data['price'] if data else None
+        return data["price"] if data else None
 
     @property
     def extra_state_attributes(self) -> dict:
@@ -184,8 +189,8 @@ class StationPriceSensor(Entity):
         data = self.get_price_data()
         return {
             ATTR_ATTRIBUTION: ATTRIBUTION,
-            ATTR_LATITUDE: data['lat'] if data else None,
-            ATTR_LONGITUDE: data['lng'] if data else None,
+            ATTR_LATITUDE: data["lat"] if data else None,
+            ATTR_LONGITUDE: data["lng"] if data else None,
         }
 
     @property
