@@ -3,7 +3,9 @@
   "name": "Project Zero Three (Cheapest 7-11 Fuel Prices)",
   "codeowners": ["@nickneos"],
   "config_flow": true,
+  "country": ["AU"],
   "documentation": "https://github.com/nickneos/project_three_zero_ha",
   "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/nickneos/project_three_zero_ha/issues",
   "version": "1.1.0"
 }
