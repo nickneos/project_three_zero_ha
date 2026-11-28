@@ -1,6 +1,6 @@
 {
   "domain": "project_zero_three",
-  "name": "Project Zero Three Fuel Prices",
+  "name": "Project Zero Three (Cheapest 7-11 Fuel Prices)",
   "codeowners": ["@nickneos"],
   "config_flow": true,
   "documentation": "https://github.com/nickneos/project_three_zero_ha",
