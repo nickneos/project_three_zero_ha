@@ -1,0 +1,26 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python bytecode and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local Home Assistant test config directory
+config/
+
+# VS Code local workspace settings (keep launch.json if you want to share it)
+.vscode/*
+!.vscode/launch.json
+
+# OS-generated files
+.DS_Store
+Thumbs.db
