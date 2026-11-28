@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 from typing import Any
 
@@ -39,7 +40,10 @@ from homeassistant.helpers.update_coordinator import (
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = "project_zero_three"
-API_URL = "https://projectzerothree.info"
+BASE_URL = "https://projectzerothree.info"
+API_PATH = "/api.php"
+API_QUERY = "format=json"
+API_URL = f"{BASE_URL}{API_PATH}?{API_QUERY}"
 ATTRIBUTION = "Data provided by Project Zero Three"
 
 DEFAULT_UPDATE_FREQUENCY = 5
@@ -87,7 +91,7 @@ DEVICE_INFO = DeviceInfo(
     manufacturer="Project Zero Three",
     model="7-Eleven Fuel Lock Monitor",
     entry_type=DeviceEntryType.SERVICE,
-    configuration_url="https://projectzerothree.info",
+    configuration_url=BASE_URL,
 )
 
 
@@ -133,14 +137,23 @@ def _create_coordinator(
     async def async_update_data() -> dict[str, Any]:
         """Fetch latest fuel price payload from Project Zero Three."""
         try:
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(15):
                 response = await session.get(
                     API_URL,
-                    headers={"User-Agent": "Mozilla/5.0"},
+                    headers={
+                        "User-Agent": (
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                            "AppleWebKit/537.36 (KHTML, like Gecko) "
+                            "Chrome/131.0.0.0 Safari/537.36"
+                        ),
+                        "Accept": "application/json, text/plain, */*",
+                        "Accept-Language": "en-AU,en;q=0.9",
+                    },
                 )
                 response.raise_for_status()
-                return await response.json(content_type=None)
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                raw_text = await response.text(encoding="utf-8-sig")
+                return json.loads(raw_text)
+        except (aiohttp.ClientError, TimeoutError, json.JSONDecodeError) as err:
             raise UpdateFailed(
                 f"Failed to fetch Project Zero Three price data: {err}"
             ) from err
@@ -206,10 +219,7 @@ async def async_setup_entry(
 ) -> None:
     """Set up the 7-Eleven Fuel Station sensor platform from a UI config entry."""
     options = {**entry.data, **entry.options}
-    coordinator = _create_coordinator(
-        hass, options.get(CONF_UPDATE_FREQUENCY, DEFAULT_UPDATE_FREQUENCY)
-    )
-    await coordinator.async_config_entry_first_refresh()
+    coordinator = entry.runtime_data
 
     entities = _build_entities(
         coordinator,
