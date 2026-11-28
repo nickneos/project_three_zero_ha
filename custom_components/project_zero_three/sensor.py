@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 import json
 import logging
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import aiohttp
+import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
-
 from homeassistant.components.sensor import (
     PLATFORM_SCHEMA,
     SensorDeviceClass,
@@ -27,7 +27,6 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import PlatformNotReady
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
@@ -100,7 +99,9 @@ def _validate_case_insensitive(allowed_map: dict[str, str], label: str):
 
     def validator(value: Any) -> str:
         if not isinstance(value, str):
-            raise vol.Invalid(f"Expected string for {label}, got {type(value).__name__}")
+            raise vol.Invalid(
+                f"Expected string for {label}, got {type(value).__name__}"
+            )
         canonical = allowed_map.get(value.lower())
         if canonical is None:
             raise vol.Invalid(
