@@ -24,3 +24,5 @@ config/
 # OS-generated files
 .DS_Store
 Thumbs.db
+custom_components/project_zero_three/brand/img.py
+custom_components/project_zero_three/brand/raw_icon.png
