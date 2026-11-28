@@ -1,5 +1,6 @@
 {
   "name": "Project Zero Three (Cheapest 7-11 Fuel Prices)",
+  "country": ["AU"],
   "homeassistant": "2024.1.0",
   "render_readme": true
 }
