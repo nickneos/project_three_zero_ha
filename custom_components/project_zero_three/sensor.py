@@ -1,29 +1,53 @@
-"""Sensor platform to display the current fuel prices at a NSW fuel station."""
+"""Sensor platform to display the best 7-Eleven fuel prices."""
 
-import datetime
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
 import logging
-from typing import Optional
+from typing import Any
 
-import requests
+import aiohttp
 import voluptuous as vol
 
-from homeassistant.components.sensor import PLATFORM_SCHEMA
-from homeassistant.const import ATTR_ATTRIBUTION
+from homeassistant.components.sensor import (
+    PLATFORM_SCHEMA,
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    ATTR_ATTRIBUTION,
+    ATTR_LATITUDE,
+    ATTR_LONGITUDE,
+    EntityCategory,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import PlatformNotReady
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 import homeassistant.helpers.config_validation as cv
-from homeassistant.helpers.entity import Entity
-from homeassistant.util import Throttle
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+    UpdateFailed,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-ATTR_LATITUDE = "latitude"
-ATTR_LONGITUDE = "longitude"
-
+DOMAIN = "project_zero_three"
+API_URL = "https://projectzerothree.info"
+ATTRIBUTION = "Data provided by Project Zero Three"
 
 DEFAULT_UPDATE_FREQUENCY = 5
 
 CONF_UPDATE_FREQUENCY = "update_frequency"
 CONF_FUEL_TYPES = "fuel_types"
 CONF_REGIONS = "regions"
+
 CONF_ALLOWED_FUEL_TYPES = [
     "E10",
     "U91",
@@ -32,172 +56,261 @@ CONF_ALLOWED_FUEL_TYPES = [
     "Diesel",
     "LPG",
 ]
+
 CONF_ALLOWED_REGIONS = [
     "All",
     "VIC",
     "NSW",
     "QLD",
     "WA",
+    "ACT",
     "All-2",
     "VIC-2",
     "NSW-2",
     "QLD-2",
     "WA-2",
+    "ACT-2",
     "All-3",
     "VIC-3",
     "NSW-3",
     "QLD-3",
     "WA-3",
+    "ACT-3",
 ]
 
-ATTRIBUTION = "Data provided by Project Zero Three"
+FUEL_TYPE_MAP = {fuel.lower(): fuel for fuel in CONF_ALLOWED_FUEL_TYPES}
+REGION_MAP = {region.lower(): region for region in CONF_ALLOWED_REGIONS}
+
+DEVICE_INFO = DeviceInfo(
+    identifiers={(DOMAIN, "project_zero_three_service")},
+    name="7-Eleven Fuel Prices",
+    manufacturer="Project Zero Three",
+    model="7-Eleven Fuel Lock Monitor",
+    entry_type=DeviceEntryType.SERVICE,
+    configuration_url="https://projectzerothree.info",
+)
+
+
+def _validate_case_insensitive(allowed_map: dict[str, str], label: str):
+    """Return a validator that matches strings case-insensitively and returns canonical casing."""
+
+    def validator(value: Any) -> str:
+        if not isinstance(value, str):
+            raise vol.Invalid(f"Expected string for {label}, got {type(value).__name__}")
+        canonical = allowed_map.get(value.lower())
+        if canonical is None:
+            raise vol.Invalid(
+                f"Invalid {label} '{value}'. Must be one of {list(allowed_map.values())}"
+            )
+        return canonical
+
+    return validator
+
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {
-        vol.Optional(CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY): cv.positive_int,
+        vol.Optional(
+            CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY
+        ): cv.positive_int,
         vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(
-            cv.ensure_list, [vol.In(CONF_ALLOWED_FUEL_TYPES)]
+            cv.ensure_list,
+            [_validate_case_insensitive(FUEL_TYPE_MAP, CONF_FUEL_TYPES)],
         ),
         vol.Optional(CONF_REGIONS, default=CONF_ALLOWED_REGIONS): vol.All(
-            cv.ensure_list, [vol.In(CONF_ALLOWED_REGIONS)]
+            cv.ensure_list,
+            [_validate_case_insensitive(REGION_MAP, CONF_REGIONS)],
         ),
     }
 )
 
-NOTIFICATION_ID = "project_zero_three_notification"
-NOTIFICATION_TITLE = "Project Three Zero Setup"
 
-# TODO figure out to how to do this dynamically
-MIN_TIME_BETWEEN_UPDATES = datetime.timedelta(minutes=5)
+def _create_coordinator(
+    hass: HomeAssistant, update_frequency: int
+) -> DataUpdateCoordinator[dict[str, Any]]:
+    """Create the DataUpdateCoordinator for Project Zero Three."""
+    session = async_get_clientsession(hass)
+
+    async def async_update_data() -> dict[str, Any]:
+        """Fetch latest fuel price payload from Project Zero Three."""
+        try:
+            async with asyncio.timeout(10):
+                response = await session.get(
+                    API_URL,
+                    headers={"User-Agent": "Mozilla/5.0"},
+                )
+                response.raise_for_status()
+                return await response.json(content_type=None)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            raise UpdateFailed(
+                f"Failed to fetch Project Zero Three price data: {err}"
+            ) from err
+
+    return DataUpdateCoordinator(
+        hass,
+        _LOGGER,
+        name=DOMAIN,
+        update_method=async_update_data,
+        update_interval=timedelta(minutes=update_frequency),
+    )
 
 
-def setup_platform(hass, config, add_entities, discovery_info=None):
-    """Set up the NSW Fuel Station sensor."""
+def _build_entities(
+    coordinator: DataUpdateCoordinator[dict[str, Any]],
+    fuel_types: list[str],
+    regions: list[str],
+) -> list[SensorEntity]:
+    """Build price sensors and the last-updated diagnostic sensor."""
+    entities: list[SensorEntity] = [LastUpdatedSensor(coordinator)]
 
-    update_frequency = config[CONF_UPDATE_FREQUENCY]
-    fuel_types = config[CONF_FUEL_TYPES]
-    regions = config[CONF_REGIONS]
-
-    data = FuelPriceData()
-    data.update()
-
-    if data.error is not None:
-        message = "Error: {}. Check the logs for additional information.".format(
-            data.error
-        )
-
-        hass.components.persistent_notification.create(
-            message, title=NOTIFICATION_TITLE, notification_id=NOTIFICATION_ID
-        )
-        return
-
-    entities = []
-    for region in data.get_regions():
+    regions_list = (coordinator.data or {}).get("regions", [])
+    for region_data in regions_list:
+        region = region_data.get("region")
         if region not in regions:
             continue
 
-        available_fuel_types = data.get_available_fuel_types(region)
+        available_fuels = {
+            price["type"] for price in region_data.get("prices", []) if "type" in price
+        }
+        for fuel_type in fuel_types:
+            if fuel_type in available_fuels:
+                entities.append(StationPriceSensor(coordinator, fuel_type, region))
 
-        entities.extend(
-            StationPriceSensor(data, fuel_type, region)
-            for fuel_type in fuel_types
-            if fuel_type in available_fuel_types
-        )
-
-    add_entities(entities)
+    return entities
 
 
-class FuelPriceData:
-    """An object to store and fetch the latest data for multiple regions."""
+async def async_setup_platform(
+    hass: HomeAssistant,
+    config: ConfigType,
+    async_add_entities: AddEntitiesCallback,
+    discovery_info: DiscoveryInfoType | None = None,
+) -> None:
+    """Set up the 7-Eleven Fuel Station sensor platform via YAML."""
+    coordinator = _create_coordinator(hass, config[CONF_UPDATE_FREQUENCY])
+    await coordinator.async_refresh()
 
-    def __init__(self) -> None:
-        """Initialize the sensor."""
-        self._data = None
-        self.error = None
+    if not coordinator.last_update_success:
+        raise PlatformNotReady from coordinator.last_exception
 
-    @Throttle(MIN_TIME_BETWEEN_UPDATES)
-    def update(self):
-        """Update the internal data using the API client."""
-        try:
-            res = requests.get(
-                "https://projectzerothree.info/api.php?format=json",
-                headers={"User-Agent": "Mozilla/5.0"},
-            )
-            self._data = res.json()["regions"]
-        except requests.RequestException as exc:
-            self.error = str(exc)
-            _LOGGER.error("Failed to fetch project zero three price data. %s", exc)
+    entities = _build_entities(
+        coordinator,
+        config[CONF_FUEL_TYPES],
+        config[CONF_REGIONS],
+    )
+    async_add_entities(entities)
 
-    def get_regions(self):
-        """Return the list of regions."""
-        if self._data is None:
-            return []
-        return [region["region"] for region in self._data]
 
-    def get_available_fuel_types(self, region_name):
-        """Return the available fuel types for a given region."""
-        region_data = next((r for r in self._data if r["region"] == region_name), None)
-        if not region_data:
-            return []
-        return [price["type"] for price in region_data["prices"]]
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the 7-Eleven Fuel Station sensor platform from a UI config entry."""
+    options = {**entry.data, **entry.options}
+    coordinator = _create_coordinator(
+        hass, options.get(CONF_UPDATE_FREQUENCY, DEFAULT_UPDATE_FREQUENCY)
+    )
+    await coordinator.async_config_entry_first_refresh()
 
-    def for_fuel_type(self, fuel_type: str, region_name: str):
-        """Return the price of the given fuel type in a specific region."""
-        region_data = next((r for r in self._data if r['region'] == region_name), None)
-        if not region_data:
-            return None
-        return next((price for price in region_data['prices'] if price['type'] == fuel_type), None)
+    entities = _build_entities(
+        coordinator,
+        options.get(CONF_FUEL_TYPES, CONF_ALLOWED_FUEL_TYPES),
+        options.get(CONF_REGIONS, CONF_ALLOWED_REGIONS),
+    )
+    async_add_entities(entities)
 
-class StationPriceSensor(Entity):
-    """Implementation of a sensor that reports the fuel price for a station."""
 
-    def __init__(self, data: FuelPriceData, fuel_type: str, region: str):
-        """Initialize the sensor."""
-        self._data = data
-        self._fuel_type = fuel_type
-        self._region = region
+class LastUpdatedSensor(
+    CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity
+):
+    """Diagnostic sensor reporting when Project Zero Three last updated its prices."""
 
-    def get_price_data(self) -> Optional[dict]:
-        """Return the state of the sensor."""
-        return self._data.for_fuel_type(self._fuel_type, self._region)
+    _attr_attribution = ATTRIBUTION
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_device_info = DEVICE_INFO
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_name = "Last Updated"
+    _attr_unique_id = "project_zero_three_last_updated"
+    _attr_icon = "mdi:clock-check-outline"
 
     @property
-    def unique_id(self) -> Optional[str]:
-        """Return the unique ID of the sensor."""
-        data = self.get_price_data()
-        if self._region == "All":
-            return f"project_zero_three_{data['type']}"
-        return f"project_zero_three_{data['type']}_{self._region}"
+    def native_value(self) -> datetime | None:
+        """Convert the root Unix timestamp into a timezone-aware UTC datetime."""
+        updated_ts = (self.coordinator.data or {}).get("updated")
+        if updated_ts is None:
+            return None
+        return datetime.fromtimestamp(int(updated_ts), tz=timezone.utc)
+
+
+class StationPriceSensor(
+    CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity
+):
+    """Sensor that reports the best 7-Eleven fuel price for a station."""
+
+    _attr_attribution = ATTRIBUTION
+    _attr_device_info = DEVICE_INFO
+    _attr_native_unit_of_measurement = "¢/L"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:gas-station"
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator[dict[str, Any]],
+        fuel_type: str,
+        region: str,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self._fuel_type = fuel_type
+        self._region = region
+        self._attr_unique_id = (
+            f"project_zero_three_{fuel_type}"
+            if region == "All"
+            else f"project_zero_three_{fuel_type}_{region}"
+        )
+
+    def _get_price_data(self) -> dict[str, Any] | None:
+        """Return the matching price dictionary for this sensor's fuel type and region."""
+        regions_list = (self.coordinator.data or {}).get("regions", [])
+        region_data = next(
+            (r for r in regions_list if r.get("region") == self._region),
+            None,
+        )
+        if not region_data:
+            return None
+        return next(
+            (
+                price
+                for price in region_data.get("prices", [])
+                if price.get("type") == self._fuel_type
+            ),
+            None,
+        )
 
     @property
     def name(self) -> str:
         """Return the name of the sensor."""
-        data = self.get_price_data()
-        if not self.registry_entry:
-            return self.unique_id
+        data = self._get_price_data()
+        if not data or not self.registry_entry:
+            return self._attr_unique_id
         return f"{data['type']} @ {data['suburb']} {data['postcode']} ({data['state']})"
 
     @property
-    def state(self) -> Optional[float]:
-        """Return the state of the sensor."""
-        data = self.get_price_data()
-        return data["price"] if data else None
+    def native_value(self) -> float | None:
+        """Return the fuel price."""
+        data = self._get_price_data()
+        return data.get("price") if data else None
 
     @property
-    def extra_state_attributes(self) -> dict:
-        """Return the state attributes of the device."""
-        data = self.get_price_data()
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the state attributes of the sensor."""
+        data = self._get_price_data()
+        if not data:
+            return {}
         return {
-            ATTR_ATTRIBUTION: ATTRIBUTION,
-            ATTR_LATITUDE: data["lat"] if data else None,
-            ATTR_LONGITUDE: data["lng"] if data else None,
+            ATTR_LATITUDE: data.get("lat"),
+            ATTR_LONGITUDE: data.get("lng"),
+            "station_name": data.get("name"),
+            "suburb": data.get("suburb"),
+            "state": data.get("state"),
+            "postcode": data.get("postcode"),
         }
-
-    @property
-    def unit_of_measurement(self) -> str:
-        """Return the units of measurement."""
-        return "¢/L"
-
-    def update(self):
-        """Update current conditions."""
-        self._data.update()

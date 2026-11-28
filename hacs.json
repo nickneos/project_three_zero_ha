@@ -1,4 +1,5 @@
 {
-  "name": "Project Three Zero (7-11 Fuel Lock Monitor)",
+  "name": "Project Zero Three Fuel Prices",
+  "homeassistant": "2024.1.0",
   "render_readme": true
 }

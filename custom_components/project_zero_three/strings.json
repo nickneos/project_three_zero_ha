@@ -1,0 +1,38 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Project Zero Three Fuel Prices",
+        "description": "Select the Australian regions, fuel types, and polling interval for 7-Eleven fuel prices.",
+        "data": {
+          "regions": "Regions",
+          "fuel_types": "Fuel types",
+          "update_frequency": "Update frequency"
+        },
+        "data_description": {
+          "regions": "Choose one or more states or national rankings (e.g., VIC, VIC-2, All).",
+          "fuel_types": "Choose which fuel types to create sensors for.",
+          "update_frequency": "How often to fetch new prices from Project Zero Three (in minutes)."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure Project Zero Three Fuel Prices",
+        "description": "Update your tracked regions, fuel types, or polling interval.",
+        "data": {
+          "regions": "Regions",
+          "fuel_types": "Fuel types",
+          "update_frequency": "Update frequency"
+        },
+        "data_description": {
+          "regions": "Choose one or more states or national rankings (e.g., VIC, VIC-2, All).",
+          "fuel_types": "Choose which fuel types to create sensors for.",
+          "update_frequency": "How often to fetch new prices from Project Zero Three (in minutes)."
+        }
+      }
+    }
+  }
+}

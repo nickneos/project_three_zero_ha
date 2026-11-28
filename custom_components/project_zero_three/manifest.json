@@ -1,8 +1,9 @@
 {
   "domain": "project_zero_three",
-  "name": "7-11 Fuel Price Tacker",
-  "documentation": "https://github.com/nickneos/project_three_zero_ha",
-  "requirements": [],
+  "name": "Project Zero Three Fuel Prices",
   "codeowners": ["@nickneos"],
-  "version": "1.0.2"
+  "config_flow": true,
+  "documentation": "https://github.com/nickneos/project_three_zero_ha",
+  "iot_class": "cloud_polling",
+  "version": "1.1.0"
 }
