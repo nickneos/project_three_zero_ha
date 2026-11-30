@@ -18,9 +18,7 @@ PLATFORMS: list[Platform] = [Platform.SENSOR]
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Project Zero Three from a config entry."""
     options = {**entry.data, **entry.options}
-    coordinator = _create_coordinator(
-        hass, options.get(CONF_UPDATE_FREQUENCY, DEFAULT_UPDATE_FREQUENCY)
-    )
+    coordinator = _create_coordinator(hass, options.get(CONF_UPDATE_FREQUENCY, DEFAULT_UPDATE_FREQUENCY))
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator

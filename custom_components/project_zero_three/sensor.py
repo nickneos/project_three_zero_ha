@@ -99,14 +99,10 @@ def _validate_case_insensitive(allowed_map: dict[str, str], label: str):
 
     def validator(value: Any) -> str:
         if not isinstance(value, str):
-            raise vol.Invalid(
-                f"Expected string for {label}, got {type(value).__name__}"
-            )
+            raise vol.Invalid(f"Expected string for {label}, got {type(value).__name__}")
         canonical = allowed_map.get(value.lower())
         if canonical is None:
-            raise vol.Invalid(
-                f"Invalid {label} '{value}'. Must be one of {list(allowed_map.values())}"
-            )
+            raise vol.Invalid(f"Invalid {label} '{value}'. Must be one of {list(allowed_map.values())}")
         return canonical
 
     return validator
@@ -114,9 +110,7 @@ def _validate_case_insensitive(allowed_map: dict[str, str], label: str):
 
 PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
     {
-        vol.Optional(
-            CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY
-        ): cv.positive_int,
+        vol.Optional(CONF_UPDATE_FREQUENCY, default=DEFAULT_UPDATE_FREQUENCY): cv.positive_int,
         vol.Optional(CONF_FUEL_TYPES, default=CONF_ALLOWED_FUEL_TYPES): vol.All(
             cv.ensure_list,
             [_validate_case_insensitive(FUEL_TYPE_MAP, CONF_FUEL_TYPES)],
@@ -129,9 +123,7 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
 )
 
 
-def _create_coordinator(
-    hass: HomeAssistant, update_frequency: int
-) -> DataUpdateCoordinator[dict[str, Any]]:
+def _create_coordinator(hass: HomeAssistant, update_frequency: int) -> DataUpdateCoordinator[dict[str, Any]]:
     """Create the DataUpdateCoordinator for Project Zero Three."""
     session = async_get_clientsession(hass)
 
@@ -155,9 +147,7 @@ def _create_coordinator(
                 raw_text = await response.text(encoding="utf-8-sig")
                 return json.loads(raw_text)
         except (aiohttp.ClientError, TimeoutError, json.JSONDecodeError) as err:
-            raise UpdateFailed(
-                f"Failed to fetch Project Zero Three price data: {err}"
-            ) from err
+            raise UpdateFailed(f"Failed to fetch Project Zero Three price data: {err}") from err
 
     return DataUpdateCoordinator(
         hass,
@@ -182,9 +172,7 @@ def _build_entities(
         if region not in regions:
             continue
 
-        available_fuels = {
-            price["type"] for price in region_data.get("prices", []) if "type" in price
-        }
+        available_fuels = {price["type"] for price in region_data.get("prices", []) if "type" in price}
         for fuel_type in fuel_types:
             if fuel_type in available_fuels:
                 entities.append(StationPriceSensor(coordinator, fuel_type, region))
@@ -230,9 +218,7 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class LastUpdatedSensor(
-    CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity
-):
+class LastUpdatedSensor(CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity):
     """Diagnostic sensor reporting when Project Zero Three last updated its prices."""
 
     _attr_attribution = ATTRIBUTION
@@ -252,9 +238,7 @@ class LastUpdatedSensor(
         return datetime.fromtimestamp(int(updated_ts), tz=UTC)
 
 
-class StationPriceSensor(
-    CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity
-):
+class StationPriceSensor(CoordinatorEntity[DataUpdateCoordinator[dict[str, Any]]], SensorEntity):
     """Sensor that reports the best 7-Eleven fuel price for a station."""
 
     _attr_attribution = ATTRIBUTION
@@ -274,9 +258,7 @@ class StationPriceSensor(
         self._fuel_type = fuel_type
         self._region = region
         self._attr_unique_id = (
-            f"project_zero_three_{fuel_type}"
-            if region == "All"
-            else f"project_zero_three_{fuel_type}_{region}"
+            f"project_zero_three_{fuel_type}" if region == "All" else f"project_zero_three_{fuel_type}_{region}"
         )
 
     def _get_price_data(self) -> dict[str, Any] | None:
@@ -289,11 +271,7 @@ class StationPriceSensor(
         if not region_data:
             return None
         return next(
-            (
-                price
-                for price in region_data.get("prices", [])
-                if price.get("type") == self._fuel_type
-            ),
+            (price for price in region_data.get("prices", []) if price.get("type") == self._fuel_type),
             None,
         )
 
